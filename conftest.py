@@ -7,45 +7,45 @@ import os
 # ---------------------------------------------------------------------------
 SAMPLE_ENTITIES = [
     # (id, label, description, has_child, lat, lon)
-    ("Q1", "Wikipedia", "Free online encyclopedia", 1, 48.8566, 2.3522),
-    ("Q2", "Albert Einstein", "German-born theoretical physicist", 1, 48.1351, 11.5820),
-    ("Q3", None, "Entity with empty description", 0, None, None),
-    ("Q4", "Eiffel Tower", "Iconic tower in Paris, France", 1, 48.8584, 2.2945),
-    ("Q5", "No Relations Entity", "Entity with no relationships at all", 0, None, None),
-    ("Q6", "Multiple Relations", "Entity with relations in every table", 1, 40.7128, -74.0060),
-    ("Q7", "Max Label With Lots Of Characters To Test Column Width Limits In The Database Schema", "Short desc", 0, 35.6762, 139.6503),
-    ("Q8", "Null Coordinate Entity", "Has coordinates but one is NULL", 0, 51.5074, None),
-    ("Q9", "Zero Has Child", "has_child = 0, no coords", 0, 0.0, 0.0),
-    ("Q10", "Child Entity", "has_child = 1, has coords", 1, 41.9028, 12.4964),
-    ("Q11", "Q Prefix Entity", "Standard Q-prefixed ID", 0, None, None),
-    ("Q12", "Entity With Special / Chars", "Label has / and spaces", 0, 0.0, 0.0),
-    ("Q13", "Einstein Physics Test", "Albert Einstein's physics work", 0, None, None),
-    ("Q14", "Paris Tower Structure", "Tall structure in the city of Paris", 0, None, None),
-    ("Q15", "Chemist Researcher", "Polish-French physicist and chemist studying chemistry", 0, None, None),
-    ("Q30", "", "", 0, None, None),
+    (1, "Wikipedia", "Free online encyclopedia", 1, 48.8566, 2.3522),
+    (2, "Albert Einstein", "German-born theoretical physicist", 1, 48.1351, 11.5820),
+    (3, None, "Entity with empty description", 0, None, None),
+    (4, "Eiffel Tower", "Iconic tower in Paris, France", 1, 48.8584, 2.2945),
+    (5, "No Relations Entity", "Entity with no relationships at all", 0, None, None),
+    (6, "Multiple Relations", "Entity with relations in every table", 1, 40.7128, -74.0060),
+    (7, "Max Label With Lots Of Characters To Test Column Width Limits In The Database Schema", "Short desc", 0, 35.6762, 139.6503),
+    (8, "Null Coordinate Entity", "Has coordinates but one is NULL", 0, 51.5074, None),
+    (9, "Zero Has Child", "has_child = 0, no coords", 0, 0.0, 0.0),
+    (10, "Child Entity", "has_child = 1, has coords", 1, 41.9028, 12.4964),
+    (11, "Q Prefix Entity", "Standard Q-prefixed ID", 0, None, None),
+    (12, "Entity With Special / Chars", "Label has / and spaces", 0, 0.0, 0.0),
+    (13, "Einstein Physics Test", "Albert Einstein's physics work", 0, None, None),
+    (14, "Paris Tower Structure", "Tall structure in the city of Paris", 0, None, None),
+    (15, "Chemist Researcher", "Polish-French physicist and chemist studying chemistry", 0, None, None),
+    (30, "", "", 0, None, None),
 ]
 
 SAMPLE_RELATIONSHIPS = {
     "instance_of": [
-        ("Q1", "Wikimedia project"),
-        ("Q2", "Human"),
-        ("Q4", "Tower"),
-        ("Q6", "Organization"),
-        ("Q6", "Scientific entity"),
+        (1, "Wikimedia project"),
+        (2, "Human"),
+        (4, "Tower"),
+        (6, "Organization"),
+        (6, "Scientific entity"),
     ],
     "subclass_of": [
-        ("Q2", "Scientist"),
-        ("Q4", "Monument"),
-        ("Q6", "Association"),
+        (2, "Scientist"),
+        (4, "Monument"),
+        (6, "Association"),
     ],
     "part_of": [
-        ("Q4", "Paris"),
-        ("Q6", "International network"),
+        (4, "Paris"),
+        (6, "International network"),
     ],
     "said_to_be_same_as": [
-        ("Q1", "Wikipedia (encyclopedia)"),
-        ("Q2", "Albert Einstein (scientist)"),
-        ("Q6", "Scientific construct"),
+        (1, "Wikipedia (encyclopedia)"),
+        (2, "Albert Einstein (scientist)"),
+        (6, "Scientific construct"),
     ],
 }
 
@@ -55,30 +55,30 @@ def _import_data(db_path: str) -> None:
     db = sqlite3.connect(db_path)
     db.executescript("""
         CREATE TABLE entity_text (
-            id TEXT PRIMARY KEY,
+            id INTEGER PRIMARY KEY,
             label TEXT,
             description TEXT
         );
         CREATE TABLE entity_data (
-            id TEXT PRIMARY KEY,
+            id INTEGER PRIMARY KEY,
             has_child BOOLEAN,
             latitude REAL,
             longitude REAL
         );
         CREATE TABLE instance_of (
-            id TEXT NOT NULL,
+            id INTEGER NOT NULL,
             instance_of TEXT NOT NULL
         );
         CREATE TABLE subclass_of (
-            id TEXT NOT NULL,
+            id INTEGER NOT NULL,
             subclass_of TEXT NOT NULL
         );
         CREATE TABLE part_of (
-            id TEXT NOT NULL,
+            id INTEGER NOT NULL,
             part_of TEXT NOT NULL
         );
         CREATE TABLE said_to_be_same_as (
-            id TEXT NOT NULL,
+            id INTEGER NOT NULL,
             said_to_be_same_as TEXT NOT NULL
         );
         CREATE INDEX idx_instance_of_id ON instance_of(id);

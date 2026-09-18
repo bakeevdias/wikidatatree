@@ -1,33 +1,33 @@
 CREATE TABLE entity_text (
-    id TEXT PRIMARY KEY,
+    id INTEGER PRIMARY KEY,
     label TEXT,
     description TEXT
 );
 
 CREATE TABLE entity_data (
-    id TEXT PRIMARY KEY,
+    id INTEGER PRIMARY KEY,
     has_child BOOLEAN,
     latitude REAL,
     longitude REAL
 );
 
 CREATE TABLE instance_of (
-    id TEXT NOT NULL,
+    id INTEGER NOT NULL,
     instance_of TEXT NOT NULL
 );
 
 CREATE TABLE subclass_of (
-    id TEXT NOT NULL,
+    id INTEGER NOT NULL,
     subclass_of TEXT NOT NULL
 );
 
 CREATE TABLE part_of (
-    id TEXT NOT NULL,
+    id INTEGER NOT NULL,
     part_of TEXT NOT NULL
 );
 
 CREATE TABLE said_to_be_same_as (
-    id TEXT NOT NULL,
+    id INTEGER NOT NULL,
     said_to_be_same_as TEXT NOT NULL
 );
 

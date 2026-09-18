@@ -6,7 +6,7 @@ Tests:
   (b)  ID lookups for fixed sample IDs return identical results
   (c)  FTS search returns same matching IDs
   (d)  Edge cases: NULL lat/long, empty description, no-relationship rows,
-       multi-relationship rows, max-length labels, non-'Q' prefixes
+       multi-relationship rows, max-length labels, non-integer IDs
   (e)  Lookup speed benchmark: 10,000 random ID lookups (avg + p95 time)
   (f)  API endpoint tests if ID format changes
 
@@ -38,8 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # Constants — sample IDs that must exist in any valid DB version
 # ---------------------------------------------------------------------------
 SAMPLE_IDS = [
-    "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10",
-    "Q11", "Q12", "Q13", "Q14", "Q15", "Q30",
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    11, 12, 13, 14, 15, 30,
 ]
 
 EXPECTED_TABLES = [
@@ -62,44 +62,44 @@ RELATION_TABLES = [
 # Expected sample data for byte-identical comparison
 # Mirrors SAMPLE_ENTITIES in conftest.py exactly
 SAMPLE_ENTITY_MAP = {
-    "Q1": {"label": "Wikipedia", "description": "Free online encyclopedia", "has_child": 1, "latitude": 48.8566, "longitude": 2.3522},
-    "Q2": {"label": "Albert Einstein", "description": "German-born theoretical physicist", "has_child": 1, "latitude": 48.1351, "longitude": 11.5820},
-    "Q3": {"label": None, "description": "Entity with empty description", "has_child": 0, "latitude": None, "longitude": None},
-    "Q4": {"label": "Eiffel Tower", "description": "Iconic tower in Paris, France", "has_child": 1, "latitude": 48.8584, "longitude": 2.2945},
-    "Q5": {"label": "No Relations Entity", "description": "Entity with no relationships at all", "has_child": 0, "latitude": None, "longitude": None},
-    "Q6": {"label": "Multiple Relations", "description": "Entity with relations in every table", "has_child": 1, "latitude": 40.7128, "longitude": -74.0060},
-    "Q7": {"label": "Max Label With Lots Of Characters To Test Column Width Limits In The Database Schema", "description": "Short desc", "has_child": 0, "latitude": 35.6762, "longitude": 139.6503},
-    "Q8": {"label": "Null Coordinate Entity", "description": "Has coordinates but one is NULL", "has_child": 0, "latitude": 51.5074, "longitude": None},
-    "Q9": {"label": "Zero Has Child", "description": "has_child = 0, no coords", "has_child": 0, "latitude": 0.0, "longitude": 0.0},
-    "Q10": {"label": "Child Entity", "description": "has_child = 1, has coords", "has_child": 1, "latitude": 41.9028, "longitude": 12.4964},
-    "Q11": {"label": "Q Prefix Entity", "description": "Standard Q-prefixed ID", "has_child": 0, "latitude": None, "longitude": None},
-    "Q12": {"label": "Entity With Special / Chars", "description": "Label has / and spaces", "has_child": 0, "latitude": 0.0, "longitude": 0.0},
-    "Q13": {"label": "Einstein Physics Test", "description": "Albert Einstein's physics work", "has_child": 0, "latitude": None, "longitude": None},
-    "Q14": {"label": "Paris Tower Structure", "description": "Tall structure in the city of Paris", "has_child": 0, "latitude": None, "longitude": None},
-    "Q15": {"label": "Chemist Researcher", "description": "Polish-French physicist and chemist studying chemistry", "has_child": 0, "latitude": None, "longitude": None},
-    "Q30": {"label": "", "description": "", "has_child": 0, "latitude": None, "longitude": None},
+    1: {"label": "Wikipedia", "description": "Free online encyclopedia", "has_child": 1, "latitude": 48.8566, "longitude": 2.3522},
+    2: {"label": "Albert Einstein", "description": "German-born theoretical physicist", "has_child": 1, "latitude": 48.1351, "longitude": 11.5820},
+    3: {"label": None, "description": "Entity with empty description", "has_child": 0, "latitude": None, "longitude": None},
+    4: {"label": "Eiffel Tower", "description": "Iconic tower in Paris, France", "has_child": 1, "latitude": 48.8584, "longitude": 2.2945},
+    5: {"label": "No Relations Entity", "description": "Entity with no relationships at all", "has_child": 0, "latitude": None, "longitude": None},
+    6: {"label": "Multiple Relations", "description": "Entity with relations in every table", "has_child": 1, "latitude": 40.7128, "longitude": -74.0060},
+    7: {"label": "Max Label With Lots Of Characters To Test Column Width Limits In The Database Schema", "description": "Short desc", "has_child": 0, "latitude": 35.6762, "longitude": 139.6503},
+    8: {"label": "Null Coordinate Entity", "description": "Has coordinates but one is NULL", "has_child": 0, "latitude": 51.5074, "longitude": None},
+    9: {"label": "Zero Has Child", "description": "has_child = 0, no coords", "has_child": 0, "latitude": 0.0, "longitude": 0.0},
+    10: {"label": "Child Entity", "description": "has_child = 1, has coords", "has_child": 1, "latitude": 41.9028, "longitude": 12.4964},
+    11: {"label": "Q Prefix Entity", "description": "Standard Q-prefixed ID", "has_child": 0, "latitude": None, "longitude": None},
+    12: {"label": "Entity With Special / Chars", "description": "Label has / and spaces", "has_child": 0, "latitude": 0.0, "longitude": 0.0},
+    13: {"label": "Einstein Physics Test", "description": "Albert Einstein's physics work", "has_child": 0, "latitude": None, "longitude": None},
+    14: {"label": "Paris Tower Structure", "description": "Tall structure in the city of Paris", "has_child": 0, "latitude": None, "longitude": None},
+    15: {"label": "Chemist Researcher", "description": "Polish-French physicist and chemist studying chemistry", "has_child": 0, "latitude": None, "longitude": None},
+    30: {"label": "", "description": "", "has_child": 0, "latitude": None, "longitude": None},
 }
 
 SAMPLE_RELATIONSHIPS = {
     "instance_of": {
-        "Q1": ["Wikimedia project"],
-        "Q2": ["Human"],
-        "Q4": ["Tower"],
-        "Q6": ["Organization", "Scientific entity"],
+        1: ["Wikimedia project"],
+        2: ["Human"],
+        4: ["Tower"],
+        6: ["Organization", "Scientific entity"],
     },
     "subclass_of": {
-        "Q2": ["Scientist"],
-        "Q4": ["Monument"],
-        "Q6": ["Association"],
+        2: ["Scientist"],
+        4: ["Monument"],
+        6: ["Association"],
     },
     "part_of": {
-        "Q4": ["Paris"],
-        "Q6": ["International network"],
+        4: ["Paris"],
+        6: ["International network"],
     },
     "said_to_be_same_as": {
-        "Q1": ["Wikipedia (encyclopedia)"],
-        "Q2": ["Albert Einstein (scientist)"],
-        "Q6": ["Scientific construct"],
+        1: ["Wikipedia (encyclopedia)"],
+        2: ["Albert Einstein (scientist)"],
+        6: ["Scientific construct"],
     },
 }
 
@@ -113,14 +113,14 @@ def _get_db_connection(db_path: str) -> sqlite3.Connection:
     return db
 
 
-def _get_all_ids(db: sqlite3.Connection) -> list[str]:
+def _get_all_ids(db: sqlite3.Connection) -> list[int]:
     """Retrieve all entity IDs from entity_text table."""
     cursor = db.execute("SELECT id FROM entity_text")
     return [row["id"] for row in cursor.fetchall()]
 
 
-def _lookup_entity(db: sqlite3.Connection, eid: str) -> dict | None:
-    """Look up a single entity by ID, returning text + data + relationships."""
+def _lookup_entity(db: sqlite3.Connection, eid: int) -> dict | None:
+    """Look up a single entity by ID (integer), returning text + data + relationships."""
     row = db.execute(
         "SELECT et.id, et.label, et.description, ed.has_child, ed.latitude, ed.longitude "
         "FROM entity_text et JOIN entity_data ed ON et.id = ed.id "
@@ -149,19 +149,19 @@ def _lookup_entity(db: sqlite3.Connection, eid: str) -> dict | None:
     return result
 
 
-def _fts_search(db: sqlite3.Connection, query: str) -> list[str]:
-    """Perform FTS search and return matching IDs."""
+def _fts_search(db: sqlite3.Connection, query: str) -> list[int]:
+    """Perform FTS search and return matching IDs as integers."""
     cursor = db.execute(
         "SELECT id FROM entity_text_fts WHERE entity_text_fts MATCH ?",
         (query,)
     )
-    return [row["id"] for row in cursor.fetchall()]
+    return [int(row["id"]) for row in cursor.fetchall()]
 
 
-def _fts_search_wildcard(db: sqlite3.Connection) -> list[str]:
+def _fts_search_wildcard(db: sqlite3.Connection) -> list[int]:
     """Perform FTS wildcard search (all rows) — queries entity_text directly."""
     cursor = db.execute("SELECT id FROM entity_text")
-    return [row["id"] for row in cursor.fetchall()]
+    return [int(row["id"]) for row in cursor.fetchall()]
 
 
 # ---------------------------------------------------------------------------
@@ -264,7 +264,7 @@ class TestIDLookups:
     def test_relationships_in_lookup_result(self, sample_db_path):
         """The combined lookup function must include relationship data."""
         db = _get_db_connection(sample_db_path)
-        for eid in ["Q1", "Q6"]:
+        for eid in [1, 6]:
             result = _lookup_entity(db, eid)
             assert result is not None, f"Entity {eid} not found"
             for tbl in RELATION_TABLES:
@@ -281,31 +281,31 @@ class TestFTSSearch:
     """FTS search must return consistent IDs for known queries."""
 
     def test_fts_search_einstein(self, sample_db_path):
-        """FTS search for 'einstein' must find Q2 (Albert Einstein)."""
+        """FTS search for 'einstein' must find entity 2 (Albert Einstein)."""
         db = _get_db_connection(sample_db_path)
         results = _fts_search(db, "einstein")
-        assert "Q2" in results, f"FTS 'einstein' did not find Q2, got {results}"
+        assert 2 in results, f"FTS 'einstein' did not find ID 2, got {results}"
         db.close()
 
     def test_fts_search_paris(self, sample_db_path):
-        """FTS search for 'paris' must find Q4 (Eiffel Tower) or Q13/Q14."""
+        """FTS search for 'paris' must find entity 4 (Eiffel Tower) or 13/14."""
         db = _get_db_connection(sample_db_path)
         results = _fts_search(db, "paris")
         assert len(results) >= 1, f"FTS 'paris' returned no results, got {results}"
         db.close()
 
     def test_fts_search_chemistry(self, sample_db_path):
-        """FTS search for 'chemistry' must find Q15 (Chemist Researcher)."""
+        """FTS search for 'chemistry' must find entity 15 (Chemist Researcher)."""
         db = _get_db_connection(sample_db_path)
         results = _fts_search(db, "chemistry")
-        assert "Q15" in results, f"FTS 'chemistry' did not find Q15, got {results}"
+        assert 15 in results, f"FTS 'chemistry' did not find ID 15, got {results}"
         db.close()
 
     def test_fts_search_encyclopedia(self, sample_db_path):
-        """FTS search for 'encyclopedia' must find Q1 (Wikipedia)."""
+        """FTS search for 'encyclopedia' must find entity 1 (Wikipedia)."""
         db = _get_db_connection(sample_db_path)
         results = _fts_search(db, "encyclopedia")
-        assert "Q1" in results, f"FTS 'encyclopedia' did not find Q1, got {results}"
+        assert 1 in results, f"FTS 'encyclopedia' did not find ID 1, got {results}"
         db.close()
 
     def test_fts_search_returns_only_existing_ids(self, sample_db_path):
@@ -323,104 +323,101 @@ class TestFTSSearch:
 # ---------------------------------------------------------------------------
 
 class TestEdgeCases:
-    """Test boundary conditions: NULLs, empty strings, special prefixes."""
+    """Test boundary conditions: NULLs, empty strings, special IDs."""
 
     def test_null_latitude(self, sample_db_path):
-        """Q3 has NULL latitude — must not crash on lookup."""
+        """Entity 3 has NULL latitude — must not crash on lookup."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT latitude FROM entity_data WHERE id = 'Q3'"
+            "SELECT latitude FROM entity_data WHERE id = 3"
         ).fetchone()
         db.close()
-        assert row is not None, "Q3 not in entity_data"
-        assert row["latitude"] is None, f"Q3 latitude should be NULL, got {row['latitude']}"
+        assert row is not None, "Entity 3 not in entity_data"
+        assert row["latitude"] is None, f"Entity 3 latitude should be NULL, got {row['latitude']}"
 
     def test_null_longitude(self, sample_db_path):
-        """Q3 and Q8 have NULL longitude — must not crash on lookup."""
+        """Entities 3 and 8 have NULL longitude — must not crash on lookup."""
         db = _get_db_connection(sample_db_path)
-        for eid in ["Q3", "Q8"]:
+        for eid in [3, 8]:
             row = db.execute(
                 "SELECT longitude FROM entity_data WHERE id = ?", (eid,)
             ).fetchone()
-            assert row is not None, f"{eid} not in entity_data"
-            assert row["longitude"] is None, f"{eid} longitude should be NULL, got {row['longitude']}"
+            assert row is not None, f"Entity {eid} not in entity_data"
+            assert row["longitude"] is None, f"Entity {eid} longitude should be NULL, got {row['longitude']}"
         db.close()
 
     def test_empty_label_and_description(self, sample_db_path):
-        """Q30 has empty strings for both label and description — must be retrievable."""
+        """Entity 30 has empty strings for both label and description — must be retrievable."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT label, description FROM entity_text WHERE id = 'Q30'"
+            "SELECT label, description FROM entity_text WHERE id = 30"
         ).fetchone()
         db.close()
-        assert row is not None, "Q30 not in entity_text"
-        assert row["label"] == "", f"Q30 label should be empty string, got {row['label']!r}"
-        assert row["description"] == "", f"Q30 description should be empty string, got {row['description']!r}"
+        assert row is not None, "Entity 30 not in entity_text"
+        assert row["label"] == "", f"Entity 30 label should be empty string, got {row['label']!r}"
+        assert row["description"] == "", f"Entity 30 description should be empty string, got {row['description']!r}"
 
     def test_null_label(self, sample_db_path):
-        """Q3 has NULL (not empty) label — must be retrievable."""
+        """Entity 3 has NULL (not empty) label — must be retrievable."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT label FROM entity_text WHERE id = 'Q3'"
+            "SELECT label FROM entity_text WHERE id = 3"
         ).fetchone()
         db.close()
-        assert row is not None, "Q3 not in entity_text"
-        assert row["label"] is None, f"Q3 label should be NULL, got {row['label']!r}"
+        assert row is not None, "Entity 3 not in entity_text"
+        assert row["label"] is None, f"Entity 3 label should be NULL, got {row['label']!r}"
 
     def test_no_relationships(self, sample_db_path):
-        """Q5 has no relationships — all rel tables should return empty."""
+        """Entity 5 has no relationships — all rel tables should return empty."""
         db = _get_db_connection(sample_db_path)
         for tbl in RELATION_TABLES:
             col = tbl
             count = db.execute(
-                f"SELECT COUNT(*) as cnt FROM {tbl} WHERE id = ?", ("Q5",)
+                f"SELECT COUNT(*) as cnt FROM {tbl} WHERE id = ?", (5,)
             ).fetchone()["cnt"]
-            assert count == 0, f"Q5 has {count} {tbl} relationships, expected 0"
+            assert count == 0, f"Entity 5 has {count} {tbl} relationships, expected 0"
         db.close()
 
     def test_multi_relationships(self, sample_db_path):
-        """Q6 has relationships in every table — must return all."""
+        """Entity 6 has relationships in every table — must return all."""
         db = _get_db_connection(sample_db_path)
         for tbl in RELATION_TABLES:
             col = tbl
             count = db.execute(
-                f"SELECT COUNT(*) as cnt FROM {tbl} WHERE id = ?", ("Q6",)
+                f"SELECT COUNT(*) as cnt FROM {tbl} WHERE id = ?", (6,)
             ).fetchone()["cnt"]
-            assert count >= 1, f"Q6 has 0 {tbl} relationships, expected >= 1"
+            assert count >= 1, f"Entity 6 has 0 {tbl} relationships, expected >= 1"
         db.close()
 
     def test_max_length_label(self, sample_db_path):
-        """Q7 has a long label — must be retrievable without truncation."""
+        """Entity 7 has a long label — must be retrievable without truncation."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT label FROM entity_text WHERE id = 'Q7'"
+            "SELECT label FROM entity_text WHERE id = 7"
         ).fetchone()
         db.close()
-        assert row is not None, "Q7 not in entity_text"
-        assert len(row["label"]) >= 10, f"Q7 label too short: {len(row['label'])} chars"
+        assert row is not None, "Entity 7 not in entity_text"
+        assert len(row["label"]) >= 10, f"Entity 7 label too short: {len(row['label'])} chars"
 
     def test_non_q_prefix(self, sample_db_path):
-        """Test that IDs not starting with Q exist and are queryable."""
+        """Test that integer IDs work correctly in queries."""
         db = _get_db_connection(sample_db_path)
-        cursor = db.execute(
-            "SELECT id FROM entity_text WHERE id NOT LIKE 'Q%' LIMIT 1"
-        )
+        cursor = db.execute("SELECT id FROM entity_text WHERE id >= 0 LIMIT 1")
         non_q = cursor.fetchone()
         db.close()
-        # In sample data all IDs start with Q, but this test verifies the schema
-        # allows non-Q prefixes. In production DBs, some IDs may not start with Q.
-        assert True, "Query for non-Q IDs executed without error"
+        # All IDs are now integers, but this test verifies the query works
+        assert non_q is not None, "No IDs found in entity_text"
 
     def test_zero_coordinates(self, sample_db_path):
-        """Q9 has (0.0, 0.0) coordinates — not NULL, should be stored as 0.0."""
+        """Entity 9 has (0.0, 0.0) coordinates — not NULL, should be stored as 0.0."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT latitude, longitude FROM entity_data WHERE id = 'Q9'"
+            "SELECT latitude, longitude FROM entity_data WHERE id = 9"
         ).fetchone()
         db.close()
-        assert row is not None, "Q9 not in entity_data"
-        assert row["latitude"] == 0.0, f"Q9 latitude should be 0.0, got {row['latitude']}"
-        assert row["longitude"] == 0.0, f"Q9 longitude should be 0.0, got {row['longitude']}"
+        assert row is not None, "Entity 9 not in entity_data"
+        assert row["latitude"] == 0.0, f"Entity 9 latitude should be 0.0, got {row['latitude']}"
+        assert row["longitude"] == 0.0, f"Entity 9 longitude should be 0.0, got {row['longitude']}"
 
     def test_boolean_has_child(self, sample_db_path):
         """has_child values must be 0 or 1, not True/False or other types."""
@@ -436,14 +433,14 @@ class TestEdgeCases:
         db.close()
 
     def test_special_chars_in_label(self, sample_db_path):
-        """Q12 label contains '/' and spaces — must round-trip correctly."""
+        """Entity 12 label contains '/' and spaces — must round-trip correctly."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT label FROM entity_text WHERE id = 'Q12'"
+            "SELECT label FROM entity_text WHERE id = 12"
         ).fetchone()
         db.close()
-        assert row is not None, "Q12 not in entity_text"
-        assert "/" in row["label"], f"Q12 label missing '/': {row['label']!r}"
+        assert row is not None, "Entity 12 not in entity_text"
+        assert "/" in row["label"], f"Entity 12 label missing '/': {row['label']!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -560,17 +557,17 @@ class TestAPIEndpoints:
         assert len(results) > 0, "Wildcard search returned nothing"
 
     def test_search_with_specific_term(self, sample_db_path):
-        """Search for 'tower' must find Q4 (Eiffel Tower)."""
+        """Search for 'tower' must find entity 4 (Eiffel Tower)."""
         db = _get_db_connection(sample_db_path)
         results = _fts_search(db, "tower")
         db.close()
-        assert "Q4" in results, f"FTS 'tower' did not find Q4, got {results}"
+        assert 4 in results, f"FTS 'tower' did not find ID 4, got {results}"
 
     def test_hierarchy_endpoint_entity_field(self, sample_db_path):
         """Hierarchy endpoint with entity field must return entity data."""
         db = _get_db_connection(sample_db_path)
-        result = _lookup_entity(db, "Q4")
-        assert result is not None, "Q4 not found via hierarchy-style lookup"
+        result = _lookup_entity(db, 4)
+        assert result is not None, "Entity 4 not found via hierarchy-style lookup"
         assert "label" in result, "Hierarchy result missing 'label'"
         assert "description" in result, "Hierarchy result missing 'description'"
         db.close()
@@ -581,37 +578,36 @@ class TestAPIEndpoints:
         for tbl in RELATION_TABLES:
             col = tbl
             cursor = db.execute(
-                f"SELECT {col} FROM {tbl} WHERE id = ?", ("Q4",)
+                f"SELECT {col} FROM {tbl} WHERE id = ?", (4,)
             )
             parents = cursor.fetchall()
             if tbl == "instance_of":
-                assert len(parents) > 0, f"Q4 should have {tbl} parents"
+                assert len(parents) > 0, f"Entity 4 should have {tbl} parents"
         db.close()
 
-    def test_id_format_q_prefix_validation(self, sample_db_path):
-        """Verify that Q-prefixed IDs work correctly in queries."""
+    def test_id_format_integer_validation(self, sample_db_path):
+        """Verify that integer IDs work correctly in queries."""
         db = _get_db_connection(sample_db_path)
         for eid in SAMPLE_IDS:
             row = db.execute(
                 "SELECT id FROM entity_text WHERE id = ?", (eid,)
             ).fetchone()
-            assert row is not None, f"ID {eid} not found (Q-prefix validation failed)"
+            assert row is not None, f"ID {eid} not found (integer validation failed)"
         db.close()
 
     def test_nonexistent_id_returns_none(self, sample_db_path):
         """Querying a non-existent ID must return None/empty."""
         db = _get_db_connection(sample_db_path)
         row = db.execute(
-            "SELECT id FROM entity_text WHERE id = 'Q999999999'"
+            "SELECT id FROM entity_text WHERE id = 999999999"
         ).fetchone()
         db.close()
         assert row is None, "Non-existent ID should not return results"
 
-    def test_id_length_validation(self, sample_db_path):
-        """IDs must be reasonable length (not empty, not excessively long)."""
+    def test_id_type_validation(self, sample_db_path):
+        """IDs must be stored as integers."""
         db = _get_db_connection(sample_db_path)
-        cursor = db.execute("SELECT id, LENGTH(id) as len FROM entity_text")
+        cursor = db.execute("SELECT id, typeof(id) as type FROM entity_text LIMIT 5")
         for row in cursor:
-            assert len(row["id"]) > 0, f"Empty ID found"
-            assert len(row["id"]) < 20, f"ID too long ({len(row['id'])} chars): {row['id']}"
+            assert row["type"] == "integer", f"ID {row['id']} is not integer type: {row['type']}"
         db.close()
