@@ -196,6 +196,36 @@
             font-style: italic;
         }
     </style>
+    
+    <style>
+        .info-tooltip {
+          position: relative;
+          cursor: pointer;
+          display: inline-block;
+        }
+        .tooltip-text {
+          visibility: hidden;
+          opacity: 0;
+          width: 220px;
+          background: #333;
+          color: #fff;
+          text-align: left;
+          border-radius: 6px;
+          padding: 8px 10px;
+          position: absolute;
+          z-index: 10;
+          top: 125%;
+          left: 50%;
+          transform: translateX(-50%);
+          font-size: 13px;
+          transition: opacity 0.2s;
+        }
+        .info-tooltip:hover .tooltip-text,
+        .info-tooltip:focus .tooltip-text {
+          visibility: visible;
+          opacity: 1;
+        }
+    </style>
 </head>
 <body>   
       
@@ -205,7 +235,13 @@
 			<input type="checkbox" id="deepSearchCheckbox">
 			deep search
 		</label>
-		<a href="https://github.com/bakeevdias/wikidatatree/tree/main" target="_blank" style="margin-left: 15px; color: #0066cc;">GitHub source code</a>
+		<span class="info-tooltip" tabindex="0">
+          ℹ️
+          <span class="tooltip-text">
+            Database is currently under maintenance. Wikidata SPARQL endpoint is being used in the meantime.
+          </span>
+        </span>
+		<a href="https://github.com/bakeevdias/wikidatatree/tree/main" target="_blank" style="margin-left: 15px; color: #0066cc;">GitHub</a>
     </div>
     
     <div id="results"></div>
