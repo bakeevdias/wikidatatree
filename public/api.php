@@ -86,7 +86,6 @@ function handleSearch($pdo) {
             SELECT rowid
             FROM entity_text_fts
             WHERE entity_text_fts MATCH :match
-            LIMIT :limit
         )
         SELECT id, label, description
         FROM hits
