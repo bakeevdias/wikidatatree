@@ -295,17 +295,17 @@ class TestFTSSearch:
         db.close()
 
     def test_fts_search_chemistry(self, sample_db_path):
-        """FTS search for 'chemistry' must find entity 15 (Chemist Researcher)."""
+        """FTS search for 'chemist' must find entity 15 (Chemist Researcher) — matches API's label: prefix."""
         db = _get_db_connection(sample_db_path)
-        results = _fts_search(db, "chemistry")
-        assert 15 in results, f"FTS 'chemistry' did not find ID 15, got {results}"
+        results = _fts_search(db, "label:chemist*")
+        assert 15 in results, f"FTS 'label:chemist*' did not find ID 15, got {results}"
         db.close()
 
     def test_fts_search_encyclopedia(self, sample_db_path):
-        """FTS search for 'encyclopedia' must find entity 1 (Wikipedia)."""
+        """FTS search for 'wikipedia' must find entity 1 (Wikipedia) — matches API's label: prefix. Note: 'encyclopedia' is in description only (UNINDEXED), so it won't match via label search."""
         db = _get_db_connection(sample_db_path)
-        results = _fts_search(db, "encyclopedia")
-        assert 1 in results, f"FTS 'encyclopedia' did not find ID 1, got {results}"
+        results = _fts_search(db, "label:wikipedia*")
+        assert 1 in results, f"FTS 'label:wikipedia*' did not find ID 1, got {results}"
         db.close()
 
     def test_fts_search_returns_only_existing_ids(self, sample_db_path):

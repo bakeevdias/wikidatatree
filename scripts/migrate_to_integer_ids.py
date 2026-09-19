@@ -81,7 +81,7 @@ def migrate(input_path: str, output_path: str) -> None:
         CREATE VIRTUAL TABLE entity_text_fts USING fts5(
             id UNINDEXED,
             label,
-            description,
+            description UNINDEXED,
             content=entity_text,
             tokenize = 'unicode61 remove_diacritics 2',
             prefix = '2,3'
