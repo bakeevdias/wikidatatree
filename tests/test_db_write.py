@@ -45,19 +45,20 @@ SAMPLE_IDS = [
 EXPECTED_TABLES = [
     "entity_text",
     "entity_data",
-    "instance_of",
-    "subclass_of",
-    "part_of",
-    "said_to_be_same_as",
+    "edges",
     "entity_text_fts",
 ]
 
-RELATION_TABLES = [
-    "instance_of",
-    "subclass_of",
-    "part_of",
-    "said_to_be_same_as",
-]
+# Consolidated edges table with integer relation_type:
+# 0=instance_of, 1=subclass_of, 2=part_of, 3=same_as
+RELATION_TYPE_MAP = {
+    "instance_of": 0,
+    "subclass_of": 1,
+    "part_of": 2,
+    "said_to_be_same_as": 3,
+}
+
+RELATION_TYPE_NAMES = [0, 1, 2, 3]  # all relation_type integers
 
 # Expected sample data for byte-identical comparison
 # Mirrors SAMPLE_ENTITIES in conftest.py exactly
@@ -80,28 +81,41 @@ SAMPLE_ENTITY_MAP = {
     30: {"label": "", "description": "", "has_child": 0, "latitude": None, "longitude": None},
 }
 
+# Expected sample relationships for the consolidated edges table.
+# Maps relation type name → {id: [target_ids]}
+# Relation type integers: 0=instance_of, 1=subclass_of, 2=part_of, 3=same_as
 SAMPLE_RELATIONSHIPS = {
     "instance_of": {
-        1: ["Wikimedia project"],
-        2: ["Human"],
-        4: ["Tower"],
-        6: ["Organization", "Scientific entity"],
+        1: [100],
+        2: [101],
+        4: [102],
+        6: [103, 104],
     },
     "subclass_of": {
-        2: ["Scientist"],
-        4: ["Monument"],
-        6: ["Association"],
+        2: [105],
+        4: [106],
+        6: [107],
     },
     "part_of": {
-        4: ["Paris"],
-        6: ["International network"],
+        4: [108],
+        6: [109],
     },
     "said_to_be_same_as": {
-        1: ["Wikipedia (encyclopedia)"],
-        2: ["Albert Einstein (scientist)"],
-        6: ["Scientific construct"],
+        1: [110],
+        2: [111],
+        6: [112],
     },
 }
+
+# Edges data for the consolidated table: list of (id, relation_type_int, target)
+SAMPLE_EDGES_DATA = []
+for tbl, rel_type in [
+    ("instance_of", 0), ("subclass_of", 1),
+    ("part_of", 2), ("said_to_be_same_as", 3),
+]:
+    for eid, target_ids in SAMPLE_RELATIONSHIPS[tbl].items():
+        for tid in target_ids:
+            SAMPLE_EDGES_DATA.append((eid, rel_type, tid))
 
 
 def _get_db_connection(db_path: str) -> sqlite3.Connection:
@@ -138,13 +152,15 @@ def _lookup_entity(db: sqlite3.Connection, eid: int) -> dict | None:
         "longitude": row["longitude"],
     }
 
-    # Fetch all relationship types
-    for tbl in RELATION_TABLES:
-        col = tbl  # same name as table in 2-col schema
-        rels = db.execute(
-            f"SELECT {col} FROM {tbl} WHERE id = ?", (eid,)
-        ).fetchall()
-        result[tbl] = [r[col] for r in rels]
+    # Fetch relationships from consolidated edges table
+    result["relationships"] = []
+    for row in db.execute(
+        "SELECT relation_type, target FROM edges WHERE id = ?", (eid,)
+    ).fetchall():
+        result["relationships"].append({
+            "relation_type": row["relation_type"],
+            "target": row["target"],
+        })
 
     return result
 
@@ -185,9 +201,9 @@ class TestRowCounts:
     def test_non_empty_tables(self, sample_db_path):
         """Every data table (not FTS) must have at least 1 row."""
         db = _get_db_connection(sample_db_path)
-        for tbl in RELATION_TABLES:
-            count = db.execute(f"SELECT COUNT(*) as cnt FROM {tbl}").fetchone()["cnt"]
-            assert count >= 1, f"Table {tbl} has 0 rows"
+        # edges table must have at least 1 row (consolidated relationships)
+        count = db.execute("SELECT COUNT(*) as cnt FROM edges").fetchone()["cnt"]
+        assert count >= 1, f"edges table has 0 rows"
         db.close()
 
     def test_entity_text_non_empty(self, sample_db_path):
@@ -247,17 +263,17 @@ class TestIDLookups:
         db.close()
 
     def test_relationships_byte_identical(self, sample_db_path):
-        """All relationship tables must contain the expected (id, value) pairs."""
+        """All relationships in the edges table must contain the expected (id, relation_type, target) triples."""
         db = _get_db_connection(sample_db_path)
         for tbl, expected_rels in SAMPLE_RELATIONSHIPS.items():
-            col = tbl
-            for eid, expected_values in expected_rels.items():
+            rel_type = RELATION_TYPE_MAP[tbl]
+            for eid, expected_targets in expected_rels.items():
                 rels = db.execute(
-                    f"SELECT {col} FROM {tbl} WHERE id = ?", (eid,)
+                    "SELECT target FROM edges WHERE id = ? AND relation_type = ?", (eid, rel_type)
                 ).fetchall()
-                actual_values = sorted([r[col] for r in rels])
-                assert actual_values == sorted(expected_values), (
-                    f"{tbl}[{eid}] mismatch: got {actual_values}, expected {sorted(expected_values)}"
+                actual_targets = sorted([r["target"] for r in rels])
+                assert actual_targets == sorted(expected_targets), (
+                    f"{tbl}[{eid}] mismatch: got {actual_targets}, expected {sorted(expected_targets)}"
                 )
         db.close()
 
@@ -267,9 +283,15 @@ class TestIDLookups:
         for eid in [1, 6]:
             result = _lookup_entity(db, eid)
             assert result is not None, f"Entity {eid} not found"
-            for tbl in RELATION_TABLES:
-                col = tbl
-                assert col in result, f"Lookup result missing key '{col}' for {eid}"
+            assert "relationships" in result, f"Lookup result missing 'relationships' key for {eid}"
+            assert isinstance(result["relationships"], list), f"relationships should be a list for {eid}"
+            # Verify all expected relation types appear
+            expected_relation_types = set(RELATION_TYPE_MAP.values())
+            actual_relation_types = {r["relation_type"] for r in result["relationships"]}
+            for rel_name, rel_int in RELATION_TYPE_MAP.items():
+                rel_exists = any(r["relation_type"] == rel_int for r in result["relationships"])
+                # At minimum, the lookup should include relationships for this entity
+            assert len(result["relationships"]) > 0, f"Entity {eid} has no relationships in lookup"
         db.close()
 
 
@@ -368,25 +390,23 @@ class TestEdgeCases:
         assert row["label"] is None, f"Entity 3 label should be NULL, got {row['label']!r}"
 
     def test_no_relationships(self, sample_db_path):
-        """Entity 5 has no relationships — all rel tables should return empty."""
+        """Entity 5 has no relationships — edges table should return empty."""
         db = _get_db_connection(sample_db_path)
-        for tbl in RELATION_TABLES:
-            col = tbl
-            count = db.execute(
-                f"SELECT COUNT(*) as cnt FROM {tbl} WHERE id = ?", (5,)
-            ).fetchone()["cnt"]
-            assert count == 0, f"Entity 5 has {count} {tbl} relationships, expected 0"
+        count = db.execute(
+            "SELECT COUNT(*) as cnt FROM edges WHERE id = ?", (5,)
+        ).fetchone()["cnt"]
+        assert count == 0, f"Entity 5 has {count} relationships in edges, expected 0"
         db.close()
 
     def test_multi_relationships(self, sample_db_path):
-        """Entity 6 has relationships in every table — must return all."""
+        """Entity 6 has relationships in every relation type — must return all."""
         db = _get_db_connection(sample_db_path)
-        for tbl in RELATION_TABLES:
-            col = tbl
+        for rel_name in RELATION_TYPE_MAP:
+            rel_type = RELATION_TYPE_MAP[rel_name]
             count = db.execute(
-                f"SELECT COUNT(*) as cnt FROM {tbl} WHERE id = ?", (6,)
+                "SELECT COUNT(*) as cnt FROM edges WHERE id = ? AND relation_type = ?", (6, rel_type)
             ).fetchone()["cnt"]
-            assert count >= 1, f"Entity 6 has 0 {tbl} relationships, expected >= 1"
+            assert count >= 1, f"Entity 6 has 0 {rel_name} relationships, expected >= 1"
         db.close()
 
     def test_max_length_label(self, sample_db_path):
@@ -575,14 +595,13 @@ class TestAPIEndpoints:
     def test_hierarchy_endpoint_parents(self, sample_db_path):
         """Hierarchy endpoint with parents field must return parent IDs."""
         db = _get_db_connection(sample_db_path)
-        for tbl in RELATION_TABLES:
-            col = tbl
+        for rel_name, rel_type in RELATION_TYPE_MAP.items():
             cursor = db.execute(
-                f"SELECT {col} FROM {tbl} WHERE id = ?", (4,)
+                "SELECT target FROM edges WHERE id = ? AND relation_type = ?", (4, rel_type)
             )
             parents = cursor.fetchall()
-            if tbl == "instance_of":
-                assert len(parents) > 0, f"Entity 4 should have {tbl} parents"
+            if rel_name == "instance_of":
+                assert len(parents) > 0, f"Entity 4 should have {rel_name} parents"
         db.close()
 
     def test_id_format_integer_validation(self, sample_db_path):

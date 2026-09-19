@@ -4,10 +4,9 @@ Migrate subset.sqlite from TEXT Q-prefixed IDs to INTEGER IDs.
 
 - entity_text.id TEXT → INTEGER PRIMARY KEY
 - entity_data.id TEXT → INTEGER PRIMARY KEY
-- instance_of.id TEXT → INTEGER, instance_of TEXT stays
-- subclass_of.id TEXT → INTEGER, subclass_of TEXT stays
-- part_of.id TEXT → INTEGER, part_of TEXT stays
-- said_to_be_same_as.id TEXT → INTEGER, said_to_be_same_as TEXT stays
+- Relationships consolidated into single edges table:
+  edges (id INTEGER, relation_type INTEGER, target INTEGER)
+  where relation_type: 0=instance_of, 1=subclass_of, 2=part_of, 3=same_as
 
 Strip leading 'Q' from all id columns, convert to INTEGER.
 The 'Q' prefix is re-added in the PHP API (str_pad or "Q".$id).
@@ -18,6 +17,13 @@ import sys
 import os
 import shutil
 import json
+
+RELATION_TYPE_MAP = {
+    'instance_of': 0,
+    'subclass_of': 1,
+    'part_of': 2,
+    'said_to_be_same_as': 3,
+}
 
 def strip_q_prefix(id_str: str) -> int:
     """Strip leading 'Q' from id and return as int."""
@@ -30,10 +36,10 @@ def strip_q_prefix(id_str: str) -> int:
 
 
 def migrate(input_path: str, output_path: str) -> None:
-    """Create a new database with INTEGER IDs."""
+    """Create a new database with INTEGER IDs and consolidated edges table."""
     if os.path.exists(output_path):
         os.remove(output_path)
-    
+
     # Copy original for reference
     shutil.copy2(input_path, output_path + '.backup')
     print(f"Copied original to {output_path}.backup")
@@ -42,7 +48,7 @@ def migrate(input_path: str, output_path: str) -> None:
     src.row_factory = sqlite3.Row
     dst = sqlite3.connect(output_path)
 
-    # Create new schema with INTEGER IDs
+    # Create new schema with INTEGER IDs and consolidated edges
     dst.executescript("""
         CREATE TABLE entity_text (
             id INTEGER PRIMARY KEY,
@@ -55,29 +61,13 @@ def migrate(input_path: str, output_path: str) -> None:
             latitude REAL,
             longitude REAL
         );
-        CREATE TABLE instance_of (
+        CREATE TABLE edges (
             id INTEGER NOT NULL,
-            instance_of TEXT NOT NULL
-        );
-        CREATE TABLE subclass_of (
-            id INTEGER NOT NULL,
-            subclass_of TEXT NOT NULL
-        );
-        CREATE TABLE part_of (
-            id INTEGER NOT NULL,
-            part_of TEXT NOT NULL
-        );
-        CREATE TABLE said_to_be_same_as (
-            id INTEGER NOT NULL,
-            said_to_be_same_as TEXT NOT NULL
-        );
-        CREATE INDEX idx_instance_of_id ON instance_of(id);
-        CREATE INDEX idx_instance_of_instance_of ON instance_of(instance_of);
-        CREATE INDEX idx_subclass_of_id ON subclass_of(id);
-        CREATE INDEX idx_subclass_of_subclass_of ON subclass_of(subclass_of);
-        CREATE INDEX idx_part_of_id ON part_of(id);
-        CREATE INDEX idx_part_of_part_of ON part_of(part_of);
-        CREATE INDEX idx_same_as_same ON said_to_be_same_as(said_to_be_same_as);
+            relation_type INTEGER NOT NULL,
+            target INTEGER NOT NULL,
+            PRIMARY KEY (id, relation_type, target)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_edges_target ON edges(target, relation_type, id);
         CREATE VIRTUAL TABLE entity_text_fts USING fts5(
             id UNINDEXED,
             label,
@@ -104,15 +94,20 @@ def migrate(input_path: str, output_path: str) -> None:
             (new_id, row['has_child'], row['latitude'], row['longitude'])
         )
 
-    # Migrate relationship tables (id→INTEGER, value stays TEXT)
-    rel_tables = ['instance_of', 'subclass_of', 'part_of', 'said_to_be_same_as']
-    for tbl in rel_tables:
-        for row in src.execute(f"SELECT id, {tbl} FROM {tbl}"):
+    # Migrate relationships → consolidated edges table
+    src_rel_tables = [
+        ('instance_of', 0),
+        ('subclass_of', 1),
+        ('part_of', 2),
+        ('said_to_be_same_as', 3),
+    ]
+    for src_tbl, rel_type in src_rel_tables:
+        for row in src.execute(f"SELECT id, {src_tbl} FROM {src_tbl}"):
             new_id = strip_q_prefix(row['id'])
-            value = row[tbl]  # TEXT label
+            target = strip_q_prefix(row[src_tbl])
             dst.execute(
-                f"INSERT INTO {tbl} (id, {tbl}) VALUES (?, ?)",
-                (new_id, value)
+                "INSERT INTO edges (id, relation_type, target) VALUES (?, ?, ?)",
+                (new_id, rel_type, target)
             )
 
     # Rebuild FTS index (id is now INTEGER but stored UNINDEXED)
@@ -127,7 +122,7 @@ def migrate(input_path: str, output_path: str) -> None:
     cur = verify.cursor()
 
     # Row counts
-    for tbl in ['entity_text', 'entity_data', 'instance_of', 'subclass_of', 'part_of', 'said_to_be_same_as']:
+    for tbl in ['entity_text', 'entity_data', 'edges']:
         cur.execute(f"SELECT COUNT(*) FROM {tbl}")
         print(f"  {tbl}: {cur.fetchone()[0]} rows")
 
@@ -146,14 +141,13 @@ def migrate(input_path: str, output_path: str) -> None:
     for row in cur.fetchall():
         print(f"    id={row[0]}, label={row[1]!r}, desc={row[2]!r}")
 
-    # Sample relationships
-    for tbl in rel_tables:
-        cur.execute(f"SELECT * FROM {tbl} LIMIT 3")
-        rows = cur.fetchall()
-        if rows:
-            print(f"\n  Sample {tbl}:")
-            for row in rows:
-                print(f"    id={row[0]}, {tbl}={row[1]!r}")
+    # Sample relationships (edges)
+    cur.execute("SELECT * FROM edges LIMIT 10")
+    rows = cur.fetchall()
+    if rows:
+        print(f"\n  Sample edges (first 10):")
+        for row in rows:
+            print(f"    id={row[0]}, rel_type={row[1]}, target={row[2]}")
 
     verify.close()
     print("\nMigration complete.")

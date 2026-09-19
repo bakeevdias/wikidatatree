@@ -120,6 +120,9 @@ function handleSearch($pdo) {
  * Returns parents and direct children, filtered by relation types.
  *
  * &relations=subclass_of,part_of,instance_of  (default: all three)
+ *
+ * Uses consolidated edges table:
+ *   relation_type: 0=instance_of, 1=subclass_of, 2=part_of, 3=same_as
  */
 function handleHierarchy($pdo) {
     $id = $_GET['id'] ?? '';
@@ -128,14 +131,14 @@ function handleHierarchy($pdo) {
         echo json_encode(['error' => 'Missing parameter: id']);
         return;
     }
-    
+
     $int_id = qid_to_int($id);
-    
+
     $limit = 500;
     if (isset($_GET['limit']) && ctype_digit($_GET['limit'])) {
         $limit = (int) $_GET['limit'];
     }
-    
+
     $fields = ['entity', 'parents', 'children'];
     if (isset($_GET['fields'])) {
         $input_fields = explode(',', trim((string) $_GET['fields']));
@@ -144,6 +147,14 @@ function handleHierarchy($pdo) {
     }
 
     // Parse allowed relation types (default: all)
+    // Maps relation type names to integers used in edges table
+    $RELATION_TYPE_MAP = [
+        'instance_of' => 0,
+        'subclass_of' => 1,
+        'part_of'     => 2,
+        'said_to_be_same_as' => 3,
+    ];
+
     $allowed_relations = ['subclass_of', 'part_of', 'instance_of'];
     if (isset($_GET['relations'])) {
         $input_relations = explode(',', trim((string) $_GET['relations']));
@@ -151,9 +162,13 @@ function handleHierarchy($pdo) {
         $allowed_relations = empty($input_relations) ? $allowed_relations : $input_relations;
     }
 
-    $use_subclass  = in_array('subclass_of',  $allowed_relations, true);
-    $use_part_of   = in_array('part_of',      $allowed_relations, true);
-    $use_instance  = in_array('instance_of',  $allowed_relations, true);
+    // Build set of allowed relation_type integers
+    $allowed_type_ints = [];
+    foreach ($allowed_relations as $name) {
+        if (isset($RELATION_TYPE_MAP[$name])) {
+            $allowed_type_ints[] = $RELATION_TYPE_MAP[$name];
+        }
+    }
 
     // Helper to re-add Q prefix to results
     $format_entities = function($entities) {
@@ -163,6 +178,14 @@ function handleHierarchy($pdo) {
         }, $entities);
     };
 
+    // Helper: map relation_type integer back to name for output
+    $int_to_name = [
+        0 => 'instance_of',
+        1 => 'subclass_of',
+        2 => 'part_of',
+        3 => 'said_to_be_same_as',
+    ];
+
     if (in_array('entity', $fields, true)) {
         $stmt = $pdo->prepare(
             "SELECT t.id, t.label, t.description, d.has_child
@@ -171,81 +194,71 @@ function handleHierarchy($pdo) {
         );
         $stmt->execute(['id' => $int_id]);
         $entity = $stmt->fetch();
-        
+
         if ($entity) {
             $entity['id'] = int_to_qid($entity['id']);
         }
     }
 
     if (in_array('parents', $fields, true)) {
-        $parents = [];
-
+        // Single query: fetch all edges where this entity is the source (id)
+        // and relation_type is in the allowed set
+        $placeholders = implode(',', array_fill(0, count($allowed_type_ints), '?'));
         $stmt = $pdo->prepare(
-            "SELECT t.id, t.label, t.description, 'subclass_of' as relation_type
-            FROM (SELECT subclass_of FROM subclass_of WHERE id = :id LIMIT :limit) c
-            JOIN entity_text t ON c.subclass_of = t.id
-            ORDER BY t.label COLLATE NOCASE"
+            "SELECT e.target AS id, t.label, t.description, e.relation_type
+            FROM edges e
+            JOIN entity_text t ON e.target = t.id
+            WHERE e.id = :id
+              AND e.relation_type IN ($placeholders)
+            ORDER BY t.label COLLATE NOCASE
+            LIMIT :limit"
         );
-        $stmt->execute(['id' => $int_id, 'limit' => $limit]);
-        $parents = array_merge($parents, $format_entities($stmt->fetchAll()));
+        $params = ['id' => $int_id, 'limit' => $limit];
+        $i = 1;
+        foreach ($allowed_type_ints as $rt) {
+            $params[$i] = $rt;
+            $i++;
+        }
+        $stmt->execute($params);
+        $raw_parents = $stmt->fetchAll();
 
-        $stmt = $pdo->prepare(
-            "SELECT t.id, t.label, t.description, 'part_of' as relation_type
-            FROM (SELECT part_of FROM part_of r WHERE id = :id LIMIT :limit) c
-            JOIN entity_text t ON c.part_of = t.id
-            ORDER BY t.label COLLATE NOCASE"
-        );
-        $stmt->execute(['id' => $int_id, 'limit' => $limit]);
-        $parents = array_merge($parents, $format_entities($stmt->fetchAll()));
-
-        $stmt = $pdo->prepare(
-            "SELECT t.id, t.label, t.description, 'instance_of' as relation_type
-            FROM (SELECT instance_of FROM instance_of r WHERE id = :id LIMIT :limit) c
-            JOIN entity_text t ON c.instance_of = t.id
-            ORDER BY t.label COLLATE NOCASE"
-        );
-        $stmt->execute(['id' => $int_id, 'limit' => $limit]);
-        $parents = array_merge($parents, $format_entities($stmt->fetchAll()));
+        // Re-add Q prefix and convert relation_type int to name
+        $parents = array_map(function($p) use ($int_to_name) {
+            $p['id'] = int_to_qid($p['id']);
+            $p['relation_type'] = $int_to_name[$p['relation_type']] ?? $p['relation_type'];
+            return $p;
+        }, $raw_parents);
     }
 
     if (in_array('children', $fields, true)) {
-        $children = [];
-
-        if ($use_subclass) {
-            $stmt = $pdo->prepare(
-                "SELECT t.id, t.label, t.description, d.has_child, 'subclass_of' as relation_type
-                FROM (SELECT id FROM subclass_of r WHERE subclass_of = :id LIMIT :limit) c
-                JOIN entity_text t ON t.id = c.id
-                JOIN entity_data d ON d.id = c.id
-                ORDER BY t.label COLLATE NOCASE"
-            );
-            $stmt->execute(['id' => $int_id, 'limit' => $limit]);
-            $children = array_merge($children, $format_entities($stmt->fetchAll()));
+        // Single query: find all edges where this entity is the target
+        // and relation_type is in the allowed set
+        $placeholders = implode(',', array_fill(0, count($allowed_type_ints), '?'));
+        $stmt = $pdo->prepare(
+            "SELECT e.id, t.label, t.description, d.has_child, e.relation_type
+            FROM edges e
+            JOIN entity_text t ON e.id = t.id
+            JOIN entity_data d ON d.id = e.id
+            WHERE e.target = :id
+              AND e.relation_type IN ($placeholders)
+            ORDER BY t.label COLLATE NOCASE
+            LIMIT :limit"
+        );
+        $params = ['id' => $int_id, 'limit' => $limit];
+        $i = 1;
+        foreach ($allowed_type_ints as $rt) {
+            $params[$i] = $rt;
+            $i++;
         }
+        $stmt->execute($params);
+        $raw_children = $stmt->fetchAll();
 
-        if ($use_part_of) {
-            $stmt = $pdo->prepare(
-                "SELECT t.id, t.label, t.description, d.has_child, 'part_of' as relation_type
-                FROM (SELECT id FROM part_of r WHERE part_of = :id LIMIT :limit) c
-                JOIN entity_text t ON t.id = c.id
-                JOIN entity_data d ON d.id = c.id
-                ORDER BY t.label COLLATE NOCASE"
-            );
-            $stmt->execute(['id' => $int_id, 'limit' => $limit]);
-            $children = array_merge($children, $format_entities($stmt->fetchAll()));
-        }
-
-        if ($use_instance) {
-            $stmt = $pdo->prepare(
-                "SELECT t.id, t.label, t.description, d.has_child, 'instance_of' as relation_type
-                FROM (SELECT id FROM instance_of r WHERE instance_of = :id LIMIT :limit) c
-                JOIN entity_text t ON t.id = c.id
-                JOIN entity_data d ON d.id = c.id
-                ORDER BY t.label COLLATE NOCASE"
-            );
-            $stmt->execute(['id' => $int_id, 'limit' => $limit]);
-            $children = array_merge($children, $format_entities($stmt->fetchAll()));
-        }
+        // Re-add Q prefix and convert relation_type int to name
+        $children = array_map(function($c) use ($int_to_name) {
+            $c['id'] = int_to_qid($c['id']);
+            $c['relation_type'] = $int_to_name[$c['relation_type']] ?? $c['relation_type'];
+            return $c;
+        }, $raw_children);
     }
 
     $response = [];

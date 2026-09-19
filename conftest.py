@@ -4,6 +4,7 @@ import os
 
 # ---------------------------------------------------------------------------
 # Sample data covering every edge-case the test suite needs.
+# Relationship targets are entities with IDs 100-112 (consolidated into edges table).
 # ---------------------------------------------------------------------------
 SAMPLE_ENTITIES = [
     # (id, label, description, has_child, lat, lon)
@@ -23,30 +24,43 @@ SAMPLE_ENTITIES = [
     (14, "Paris Tower Structure", "Tall structure in the city of Paris", 0, None, None),
     (15, "Chemist Researcher", "Polish-French physicist and chemist studying chemistry", 0, None, None),
     (30, "", "", 0, None, None),
+    # Relationship target entities (consolidated into edges table)
+    (100, "Wikimedia project", "", 0, None, None),
+    (101, "Human", "", 0, None, None),
+    (102, "Tower", "", 0, None, None),
+    (103, "Organization", "", 0, None, None),
+    (104, "Scientific entity", "", 0, None, None),
+    (105, "Scientist", "", 0, None, None),
+    (106, "Monument", "", 0, None, None),
+    (107, "Association", "", 0, None, None),
+    (108, "Paris", "", 0, None, None),
+    (109, "International network", "", 0, None, None),
+    (110, "Wikipedia (encyclopedia)", "", 0, None, None),
+    (111, "Albert Einstein (scientist)", "", 0, None, None),
+    (112, "Scientific construct", "", 0, None, None),
 ]
 
 SAMPLE_RELATIONSHIPS = {
-    "instance_of": [
-        (1, "Wikimedia project"),
-        (2, "Human"),
-        (4, "Tower"),
-        (6, "Organization"),
-        (6, "Scientific entity"),
-    ],
-    "subclass_of": [
-        (2, "Scientist"),
-        (4, "Monument"),
-        (6, "Association"),
-    ],
-    "part_of": [
-        (4, "Paris"),
-        (6, "International network"),
-    ],
-    "said_to_be_same_as": [
-        (1, "Wikipedia (encyclopedia)"),
-        (2, "Albert Einstein (scientist)"),
-        (6, "Scientific construct"),
-    ],
+    "instance_of": {
+        1: [100],
+        2: [101],
+        4: [102],
+        6: [103, 104],
+    },
+    "subclass_of": {
+        2: [105],
+        4: [106],
+        6: [107],
+    },
+    "part_of": {
+        4: [108],
+        6: [109],
+    },
+    "said_to_be_same_as": {
+        1: [110],
+        2: [111],
+        6: [112],
+    },
 }
 
 
@@ -65,29 +79,13 @@ def _import_data(db_path: str) -> None:
             latitude REAL,
             longitude REAL
         );
-        CREATE TABLE instance_of (
+        CREATE TABLE edges (
             id INTEGER NOT NULL,
-            instance_of TEXT NOT NULL
-        );
-        CREATE TABLE subclass_of (
-            id INTEGER NOT NULL,
-            subclass_of TEXT NOT NULL
-        );
-        CREATE TABLE part_of (
-            id INTEGER NOT NULL,
-            part_of TEXT NOT NULL
-        );
-        CREATE TABLE said_to_be_same_as (
-            id INTEGER NOT NULL,
-            said_to_be_same_as TEXT NOT NULL
-        );
-        CREATE INDEX idx_instance_of_id ON instance_of(id);
-        CREATE INDEX idx_instance_of_instance_of ON instance_of(instance_of);
-        CREATE INDEX idx_subclass_of_id ON subclass_of(id);
-        CREATE INDEX idx_subclass_of_subclass_of ON subclass_of(subclass_of);
-        CREATE INDEX idx_part_of_id ON part_of(id);
-        CREATE INDEX idx_part_of_part_of ON part_of(part_of);
-        CREATE INDEX idx_same_as_same ON said_to_be_same_as(said_to_be_same_as);
+            relation_type INTEGER NOT NULL,
+            target INTEGER NOT NULL,
+            PRIMARY KEY (id, relation_type, target)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_edges_target ON edges(target, relation_type, id);
         CREATE VIRTUAL TABLE entity_text_fts USING fts5(
             id UNINDEXED,
             label,
@@ -108,12 +106,17 @@ def _import_data(db_path: str) -> None:
             (eid, 1 if hc else 0, lat if lat is not None else None, lon if lon is not None else None),
         )
 
-    for tbl, rows in SAMPLE_RELATIONSHIPS.items():
-        col = tbl  # column name matches table name in 2-column schema
-        db.executemany(
-            f"INSERT INTO {tbl} (id, {col}) VALUES (?, ?)",
-            rows,
-        )
+    # Insert edges data (consolidated relationships)
+    edges_data = []
+    for tbl, rel_type in [("instance_of", 0), ("subclass_of", 1), ("part_of", 2), ("said_to_be_same_as", 3)]:
+        for eid, target_ids in SAMPLE_RELATIONSHIPS[tbl].items():
+            for target_id in target_ids:
+                edges_data.append((eid, rel_type, target_id))
+
+    db.executemany(
+        "INSERT INTO edges (id, relation_type, target) VALUES (?, ?, ?)",
+        edges_data,
+    )
 
     db.execute("INSERT INTO entity_text_fts(entity_text_fts) VALUES('rebuild')")
     db.commit()

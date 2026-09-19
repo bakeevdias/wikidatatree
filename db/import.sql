@@ -17,25 +17,27 @@ FROM entity_text_temp WHERE id != 'id';
 
 DROP TABLE entity_text_temp;
 
--- Import relationships
+-- Import relationships → consolidated edges table
+-- relation_type: 0=instance_of, 1=subclass_of, 2=part_of, 3=same_as
+
 .import entity_slim_instance_of.csv instance_of_temp
-INSERT INTO instance_of (id, instance_of) 
-SELECT id, instance_of FROM instance_of_temp WHERE id != 'id';
+INSERT INTO edges (id, relation_type, target)
+SELECT id, 0, instance_of FROM instance_of_temp WHERE id != 'id';
 DROP TABLE instance_of_temp;
 
 .import entity_slim_subclass_of.csv subclass_of_temp
-INSERT INTO subclass_of (id, subclass_of) 
-SELECT id, subclass_of FROM subclass_of_temp WHERE id != 'id';
+INSERT INTO edges (id, relation_type, target)
+SELECT id, 1, subclass_of FROM subclass_of_temp WHERE id != 'id';
 DROP TABLE subclass_of_temp;
 
 .import entity_slim_part_of.csv part_of_temp
-INSERT INTO part_of (id, part_of) 
-SELECT id, part_of FROM part_of_temp WHERE id != 'id';
+INSERT INTO edges (id, relation_type, target)
+SELECT id, 2, part_of FROM part_of_temp WHERE id != 'id';
 DROP TABLE part_of_temp;
 
 .import entity_slim_said_to_be_the_same_as.csv same_as_temp
-INSERT INTO said_to_be_same_as (id, said_to_be_same_as) 
-SELECT id, said_to_be_the_same_as FROM same_as_temp WHERE id != 'id';
+INSERT INTO edges (id, relation_type, target)
+SELECT id, 3, said_to_be_the_same_as FROM same_as_temp WHERE id != 'id';
 DROP TABLE same_as_temp;
 
 -- Optimize database
